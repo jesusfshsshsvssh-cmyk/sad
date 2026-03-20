@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Neuro Conecta - Painel Administrativo</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .hidden { display: none; }
+        .active-tab { border-bottom: 4px solid #2563eb; color: #2563eb; font-weight: bold; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+        #infobox { transition: all 0.4s ease; top: -100px; }
+        #infobox.show { top: 20px; }
+        .admin-nav-active { border-left: 4px solid #3b82f6; background: #1e293b; color: #3b82f6; }
+        .modal-blur { backdrop-filter: blur(4px); background-color: rgba(0,0,0,0.4); }
+        .table-container { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        /* Largura mínima aumentada para suportar as novas colunas de pacientes */
+        .min-w-pacientes { min-width: 1200px; }
+        table { min-width: 600px; }
+        @media (min-width: 1024px) { .table-desktop-full { min-width: 100%; } }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-900">
+
+    <div id="delete-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4 modal-blur">
+        <div class="bg-white rounded-xl shadow-2xl p-5 max-w-[260px] w-full text-center border border-slate-100">
+            <div class="w-10 h-10 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3 text-sm">
+                <i class="fas fa-trash-alt"></i>
+            </div>
+            <h3 class="text-sm font-bold mb-1">Excluir registro?</h3>
+            <p class="text-[11px] text-slate-500 mb-4">Esta ação é permanente.</p>
+            <div class="flex gap-2">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2 text-[11px] bg-slate-100 text-slate-600 font-bold rounded-lg">Voltar</button>
+                <button id="confirm-delete-btn" class="flex-1 py-2 text-[11px] bg-red-600 text-white font-bold rounded-lg shadow-md shadow-red-100">Excluir</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="infobox" class="fixed left-1/2 -translate-x-1/2 z-[200] p-4 rounded-lg shadow-xl flex items-center gap-3 w-[90%] max-w-[350px] bg-white border border-slate-200">
+        <i id="info-icon" class="fas"></i>
+        <span id="info-message" class="font-medium text-sm text-center flex-1"></span>
+    </div>
+
+    <div id="login-section" class="min-h-screen flex items-center justify-center p-4 sm:p-8">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 p-6 sm:p-10">
+            <div class="flex justify-center mb-8">
+                <img src="image_10.png" alt="NeuroConecta" class="w-32 sm:w-48 h-auto rounded-2xl shadow-lg">
+            </div>
+
+            <div id="tab-container" class="flex border-b bg-slate-100 mb-6 rounded-lg overflow-hidden text-xs sm:text-sm">
+                <button onclick="switchLoginTab('paciente')" id="tab-paciente" class="flex-1 py-3 active-tab uppercase">Paciente</button>
+                <button onclick="switchLoginTab('profissional')" id="tab-profissional" class="flex-1 py-3 text-slate-500 uppercase">Profissional</button>
+                <button onclick="switchLoginTab('dono')" id="tab-dono" class="flex-1 py-3 text-slate-500 uppercase">Dono</button>
+            </div>
+            
+            <form onsubmit="handleAuth(event)" class="space-y-4">
+                <div id="paciente-fields" class="space-y-4">
+                    <div id="register-only-fields" class="hidden space-y-3">
+                        <input type="text" id="reg-nome" placeholder="Nome Completo" oninput="soLetras(this)" class="w-full p-3 border rounded-lg outline-none text-sm">
+                        <input type="text" id="reg-cpf" placeholder="CPF" maxlength="14" oninput="mascaraCPF(this)" class="w-full p-3 border rounded-lg outline-none text-sm">
+                        <div class="flex gap-2 text-sm">
+                            <div class="flex-1">
+                                <label class="text-[10px] font-bold text-slate-400">NASCIMENTO</label>
+                                <input type="date" id="reg-nascimento" onchange="calcularIdade(this.value, 'reg-idade-auto')" class="w-full p-2.5 border rounded-lg outline-none bg-white">
+                            </div>
+                            <div class="w-20">
+                                <label class="text-[10px] font-bold text-slate-400">IDADE</label>
+                                <input type="text" id="reg-idade-auto" placeholder="--" readonly class="w-full p-2.5 border rounded-lg bg-slate-50 text-center outline-none">
+                            </div>
+                        </div>
+                        <input type="number" id="reg-numero" placeholder="Telefone" class="w-full p-3 border rounded-lg outline-none text-sm">
+                        <input type="text" id="reg-endereco" placeholder="Endereço" class="w-full p-3 border rounded-lg outline-none text-sm">
+                        <input type="text" id="reg-cidade" placeholder="Cidade" class="w-full p-3 border rounded-lg outline-none text-sm">
+                        <div class="flex gap-2">
+                            <input type="text" id="cep-input" placeholder="CEP" maxlength="8" oninput="soNumeros(this); buscarEndereco(this.value)" class="flex-1 p-3 border rounded-lg outline-none text-sm">
+                            <button type="button" onclick="getLocation()" class="px-4 bg-blue-50 text-blue-600 border border-blue-100 rounded-lg hover:bg-blue-100"><i class="fas fa-location-crosshairs"></i></button>
+                        </div>
+                    </div>
+                    <input type="text" id="login-id-input" placeholder="CPF" maxlength="14" oninput="mascaraCPF(this)" class="w-full p-3 border rounded-lg outline-none text-sm">
+                </div>
+                <input type="password" id="password-input" placeholder="Senha" class="w-full p-3 border rounded-lg outline-none text-sm" required>
+                <button type="submit" id="btn-submit" class="w-full bg-blue-600 text-white font-bold py-3.5 rounded-lg hover:bg-blue-700 transition-colors text-sm">Entrar</button>
+            </form>
+            <p id="toggle-register-text" class="mt-6 text-center text-xs sm:text-sm text-slate-600">Não tem conta? <a href="#" onclick="toggleRegister()" id="toggle-link" class="text-blue-600 font-bold">Crie aqui</a></p>
+        </div>
+    </div>
+
+    <div id="dashboard-section" class="hidden min-h-screen flex flex-col lg:flex-row">
+        <aside class="w-full lg:w-64 bg-slate-900 text-white flex flex-row lg:flex-col p-4 lg:p-6 justify-between lg:justify-start lg:space-y-6">
+            <h1 class="text-lg lg:text-xl font-black text-blue-400">Neuro Conecta</h1>
+            <nav id="nav-dono" class="hidden flex lg:flex-col items-center lg:items-start gap-2 lg:flex-1 lg:mt-6">
+                <button onclick="showAdminTab('pacientes')" id="btn-nav-pacientes" class="text-xs lg:text-sm lg:w-full text-left p-2 lg:p-3 rounded-lg admin-nav-active"><i class="fas fa-user-injured mr-1 lg:mr-2"></i> <span class="hidden sm:inline">Pacientes</span></button>
+                <button onclick="showAdminTab('criar-prof')" id="btn-nav-prof" class="text-xs lg:text-sm lg:w-full text-left p-2 lg:p-3 rounded-lg hover:bg-slate-800 text-slate-300"><i class="fas fa-user-md mr-1 lg:mr-2"></i> <span class="hidden sm:inline">Profissionais</span></button>
+            </nav>
+            <button onclick="location.reload()" class="text-red-400 p-2 lg:p-3 text-xs lg:text-left hover:bg-red-900/20 rounded-lg"><i class="fas fa-sign-out-alt"></i> <span class="hidden lg:inline">Sair</span></button>
+        </aside>
+
+        <main class="flex-1 p-4 lg:p-10 bg-white overflow-hidden">
+            <div id="view-pacientes" class="admin-content hidden">
+                <h2 class="text-xl lg:text-3xl font-bold text-slate-800 mb-6">Lista de Pacientes</h2>
+                <div class="table-container border rounded-xl">
+                    <table class="w-full text-left text-[10px] lg:text-xs min-w-pacientes">
+                        <thead class="bg-slate-50 border-b uppercase font-bold text-slate-500">
+                            <tr>
+                                <th class="p-3">Nome</th>
+                                <th class="p-3">CPF</th>
+                                <th class="p-3">Nasc.</th>
+                                <th class="p-3">Idade</th>
+                                <th class="p-3">Telefone</th>
+                                <th class="p-3">Cidade</th>
+                                <th class="p-3">CEP</th>
+                                <th class="p-3">Endereço</th>
+                                <th class="p-3 text-blue-600">Senha</th>
+                                <th class="p-3 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-pacientes"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="view-criar-prof" class="admin-content hidden">
+                <h2 class="text-xl lg:text-3xl font-bold text-slate-800 mb-6">Profissionais</h2>
+                <div class="max-w-2xl bg-slate-50 p-4 lg:p-6 rounded-xl border mb-8 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <input type="text" id="new-prof-nome" placeholder="Nome Completo" oninput="soLetras(this)" class="sm:col-span-2 p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-cpf" placeholder="CPF" maxlength="14" oninput="mascaraCPF(this)" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-rg" placeholder="RG" maxlength="12" oninput="soNumeros(this)" class="p-3 border rounded-lg outline-none">
+                    <input type="date" id="new-prof-nasc" onchange="calcularIdade(this.value, 'new-prof-idade')" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-idade" placeholder="Idade" readonly class="p-3 border rounded-lg bg-white/50 text-center outline-none">
+                    <input type="text" id="new-prof-num" placeholder="Número/Telefone" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-cidade" placeholder="Cidade" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-cep" placeholder="CEP" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-endereco" placeholder="Endereço" class="p-3 border rounded-lg outline-none">
+                    <input type="text" id="new-prof-codigo" placeholder="Código Login" class="p-3 border rounded-lg outline-none border-blue-200">
+                    <input type="password" id="new-prof-senha" placeholder="Senha Login" class="p-3 border rounded-lg outline-none border-blue-200">
+                    <button onclick="salvarProfissional()" class="sm:col-span-2 bg-blue-600 text-white font-bold py-3 rounded-lg mt-2">Salvar Profissional</button>
+                </div>
+                <div class="table-container border rounded-xl">
+                    <table class="w-full text-left text-[10px] lg:text-xs table-desktop-full">
+                        <thead class="bg-slate-50 border-b uppercase font-bold text-slate-500">
+                            <tr>
+                                <th class="p-3">Nome</th><th class="p-3">CPF</th><th class="p-3">RG</th>
+                                <th class="p-3">Nasc.</th><th class="p-3">Número</th><th class="p-3">Cidade</th>
+                                <th class="p-3">CEP</th><th class="p-3">Endereço</th><th class="p-3 text-blue-600">Cod.</th><th class="p-3 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-profissionais"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="user-view" class="hidden bg-slate-50 p-6 rounded-2xl border text-center lg:text-left">
+                <p id="welcome-msg" class="text-lg lg:text-2xl font-bold text-slate-700"></p>
+                <p id="age-msg" class="text-slate-500"></p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let dbPacientes = JSON.parse(localStorage.getItem('neurofocus_db')) || [];
+        let dbProfissionais = JSON.parse(localStorage.getItem('neurofocus_profs')) || [];
+        let deleteTarget = null;
+        window.currentTab = 'paciente';
+        window.isRegistering = false;
+
+        function soLetras(i) { i.value = i.value.replace(/[0-9]/g, ""); }
+        function soNumeros(i) { i.value = i.value.replace(/\D/g, ""); }
+        function mascaraCPF(i) {
+            let v = i.value.replace(/\D/g, "").substring(0, 11);
+            v = v.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+            i.value = v;
+        }
+
+        function calcularIdade(nasc, targetId) {
+            if(!nasc) return;
+            const dataNasc = new Date(nasc);
+            const hoje = new Date();
+            let idade = hoje.getFullYear() - dataNasc.getFullYear();
+            if (hoje.getMonth() < dataNasc.getMonth() || (hoje.getMonth() == dataNasc.getMonth() && hoje.getDate() < dataNasc.getDate())) idade--;
+            document.getElementById(targetId).value = (idade >= 0 ? idade : 0) + " anos";
+        }
+
+        function showInfo(msg, type) {
+            const box = document.getElementById('infobox');
+            const icon = document.getElementById('info-icon');
+            box.className = `fixed left-1/2 -translate-x-1/2 z-[200] p-4 rounded-lg shadow-xl flex items-center gap-3 w-[90%] max-w-[350px] show ${type === 'success' ? 'bg-green-100 text-green-800 border-green-200' : (type === 'error' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-blue-100 text-blue-800 border-blue-200')} border`;
+            icon.className = `fas ${type === 'success' ? 'fa-check-circle' : (type === 'error' ? 'fa-exclamation-circle' : 'fa-spinner fa-spin')}`;
+            document.getElementById('info-message').innerText = msg;
+            if(type !== 'waiting') setTimeout(() => box.classList.remove('show'), 3000);
+        }
+
+        function openDeleteModal(type, index) {
+            deleteTarget = { type, index };
+            document.getElementById('delete-modal').classList.remove('hidden');
+        }
+        function closeDeleteModal() { document.getElementById('delete-modal').classList.add('hidden'); }
+        
+        document.getElementById('confirm-delete-btn').onclick = () => {
+            if (deleteTarget.type === 'paciente') {
+                dbPacientes.splice(deleteTarget.index, 1);
+                localStorage.setItem('neurofocus_db', JSON.stringify(dbPacientes));
+                showAdminTab('pacientes');
+            } else {
+                dbProfissionais.splice(deleteTarget.index, 1);
+                localStorage.setItem('neurofocus_profs', JSON.stringify(dbProfissionais));
+                showAdminTab('criar-prof');
+            }
+            showInfo("Removido!", "success");
+            closeDeleteModal();
+        };
+
+        function getLocation() {
+            if (!navigator.geolocation) return showInfo("GPS não suportado", "error");
+            showInfo("Solicitando permissão...", "waiting");
+            const options = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+                    const data = await response.json();
+                    if (data.address) {
+                        const addr = data.address;
+                        document.getElementById('reg-endereco').value = (addr.road || "") + (addr.house_number ? ", " + addr.house_number : "");
+                        document.getElementById('reg-cidade').value = (addr.city || addr.town || addr.village || "") + " - " + (addr.state || "");
+                        document.getElementById('cep-input').value = addr.postcode ? addr.postcode.replace(/\D/g, "").substring(0, 8) : "";
+                        showInfo("Localizado!", "success");
+                    }
+                } catch (e) { showInfo("Erro no endereço", "error"); }
+            }, (err) => showInfo("GPS negado", "error"), options);
+        }
+
+        function showAdminTab(tab) {
+            document.querySelectorAll('.admin-content').forEach(c => c.classList.add('hidden'));
+            document.getElementById('view-' + tab).classList.remove('hidden');
+            
+            if(tab === 'pacientes') {
+                document.getElementById('table-pacientes').innerHTML = dbPacientes.map((p, i) => `
+                    <tr class="border-b hover:bg-slate-50">
+                        <td class="p-3 font-medium text-slate-700">${p.nome || '---'}</td>
+                        <td class="p-3">${p.cpf || '---'}</td>
+                        <td class="p-3">${p.nascimento || '---'}</td>
+                        <td class="p-3">${p.idade || '---'}</td>
+                        <td class="p-3">${p.telefone || '---'}</td>
+                        <td class="p-3">${p.cidade || '---'}</td>
+                        <td class="p-3">${p.cep || '---'}</td>
+                        <td class="p-3 text-[9px] max-w-[120px] truncate">${p.endereco || '---'}</td>
+                        <td class="p-3 font-mono text-blue-600 font-bold">${p.senha}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="openDeleteModal('paciente', ${i})" class="w-8 h-8 text-red-500 bg-red-50 rounded-lg hover:bg-red-100"><i class="fas fa-trash-alt text-[10px]"></i></button>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                document.getElementById('table-profissionais').innerHTML = dbProfissionais.map((p, i) => `
+                    <tr class="border-b text-[10px] hover:bg-slate-50">
+                        <td class="p-3 font-medium">${p.nome}</td><td class="p-3">${p.cpf}</td><td class="p-3">${p.rg}</td>
+                        <td class="p-3">${p.nascimento}</td><td class="p-3">${p.numero}</td><td class="p-3">${p.cidade}</td>
+                        <td class="p-3">${p.cep}</td><td class="p-3">${p.endereco}</td><td class="p-3 font-bold text-blue-600">${p.codigo}</td>
+                        <td class="p-3 text-center"><button onclick="openDeleteModal('prof', ${i})" class="w-7 h-7 text-red-500 bg-red-50 rounded-lg"><i class="fas fa-trash-alt"></i></button></td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function switchLoginTab(tab) {
+            if(window.isRegistering) return;
+            document.querySelectorAll('[id^="tab-"]').forEach(btn => btn.classList.remove('active-tab'));
+            document.getElementById('tab-'+tab).classList.add('active-tab');
+            window.currentTab = tab;
+            const input = document.getElementById('login-id-input');
+            input.value = "";
+            input.placeholder = tab === 'dono' ? "Login Administrador" : (tab === 'profissional' ? "Código" : "CPF");
+            document.getElementById('toggle-register-text').classList.toggle('hidden', tab !== 'paciente');
+        }
+
+        function toggleRegister() {
+            window.isRegistering = !window.isRegistering;
+            document.getElementById('register-only-fields').classList.toggle('hidden');
+            document.getElementById('login-id-input').classList.toggle('hidden');
+            document.getElementById('btn-submit').innerText = window.isRegistering ? "Finalizar Cadastro" : "Entrar";
+            document.getElementById('toggle-link').innerText = window.isRegistering ? "Voltar" : "Crie aqui";
+        }
+
+        async function buscarEndereco(cep) {
+            if (cep.length === 8) {
+                try {
+                    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                    const data = await res.json();
+                    if (!data.erro) {
+                        document.getElementById('reg-endereco').value = data.logradouro;
+                        document.getElementById('reg-cidade').value = data.localidade + " - " + data.uf;
+                    }
+                } catch(e) {}
+            }
+        }
+
+        function salvarProfissional() {
+            const prof = {
+                nome: document.getElementById('new-prof-nome').value,
+                cpf: document.getElementById('new-prof-cpf').value,
+                rg: document.getElementById('new-prof-rg').value,
+                nascimento: document.getElementById('new-prof-nasc').value,
+                idade: document.getElementById('new-prof-idade').value,
+                numero: document.getElementById('new-prof-num').value,
+                cidade: document.getElementById('new-prof-cidade').value,
+                cep: document.getElementById('new-prof-cep').value,
+                endereco: document.getElementById('new-prof-endereco').value,
+                codigo: document.getElementById('new-prof-codigo').value,
+                senha: document.getElementById('new-prof-senha').value
+            };
+            if(!prof.nome || !prof.codigo) return showInfo("Preencha o Nome e Código", "error");
+            dbProfissionais.push(prof);
+            localStorage.setItem('neurofocus_profs', JSON.stringify(dbProfissionais));
+            showInfo("Profissional Salvo!", "success");
+            showAdminTab('criar-prof');
+        }
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const login = document.getElementById('login-id-input').value;
+            const senha = document.getElementById('password-input').value;
+
+            if (window.isRegistering) {
+                const novoPaciente = { 
+                    nome: document.getElementById('reg-nome').value, 
+                    cpf: document.getElementById('reg-cpf').value, 
+                    nascimento: document.getElementById('reg-nascimento').value,
+                    idade: document.getElementById('reg-idade-auto').value,
+                    telefone: document.getElementById('reg-numero').value,
+                    endereco: document.getElementById('reg-endereco').value,
+                    cidade: document.getElementById('reg-cidade').value,
+                    cep: document.getElementById('cep-input').value,
+                    senha: senha 
+                };
+
+                if(!novoPaciente.nome || !novoPaciente.cpf) return showInfo("Nome e CPF obrigatórios", "error");
+
+                dbPacientes.push(novoPaciente);
+                localStorage.setItem('neurofocus_db', JSON.stringify(dbPacientes));
+                
+                showInfo("Conta criada!", "success"); 
+                toggleRegister();
+                // Atualiza a tabela imediatamente no fundo caso o admin logue em seguida
+                showAdminTab('pacientes'); 
+            } else {
+                if(window.currentTab === 'dono' && login === 'adm' && senha === '123') {
+                    abrirDashboard('dono');
+                } else if(window.currentTab === 'profissional') {
+                    const prof = dbProfissionais.find(u => u.codigo === login && u.senha === senha);
+                    if(prof) abrirDashboard('prof', prof); else showInfo("Código ou Senha incorretos", "error");
+                } else {
+                    const pac = dbPacientes.find(p => p.cpf === login && p.senha === senha);
+                    if(pac) abrirDashboard('paciente', pac); else showInfo("CPF ou Senha incorretos", "error");
+                }
+            }
+        }
+
+        function abrirDashboard(tipo, user) {
+            document.getElementById('login-section').classList.add('hidden');
+            document.getElementById('dashboard-section').classList.remove('hidden');
+            if(tipo === 'dono') { 
+                document.getElementById('nav-dono').classList.remove('hidden'); 
+                showAdminTab('pacientes'); 
+            } else {
+                document.getElementById('user-view').classList.remove('hidden');
+                document.getElementById('welcome-msg').innerText = "Olá, " + user.nome;
+                document.getElementById('age-msg').innerText = "Acesso Nível: " + tipo.toUpperCase();
+            }
+        }
+    </script>
+</body>
+</html>
